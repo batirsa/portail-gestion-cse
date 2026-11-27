@@ -218,6 +218,7 @@ tr:hover td{background:#fafbfc}
   <button class="nav-btn" onclick="goPage('versements',this)">💰 Versements</button>
   <button class="nav-btn" onclick="goPage('stock',this)">🏢 Stock</button>
   <button class="nav-btn" onclick="goPage('alertes',this)">🔔 Alertes <span class="badge-count" id="alertBadge" style="display:none">0</span></button>
+  <button class="nav-btn" onclick="goPage('emails',this)">✉️ E-mails</button>
   <button class="nav-btn" onclick="goPage('rapports',this)">📋 Rapports</button>
   <button class="nav-btn" onclick="goPage('frais',this)">📁 Frais de dossier</button>
   <button class="nav-btn" onclick="goPage('commissions',this)">💼 Commissions <span class="badge-count" id="commissionBadge" style="display:none">0</span></button>
@@ -344,6 +345,38 @@ tr:hover td{background:#fafbfc}
 </div>
 
 <!-- RECAP MENSUEL -->
+<!-- E-MAILS DE RELANCE -->
+<div class="page" id="page-emails">
+  <div class="card" style="margin-bottom:18px">
+    <div class="card-header"><span class="card-title">✉️ E-mails de relance — état du service</span></div>
+    <div class="card-body" id="emStatut"></div>
+  </div>
+
+  <div class="card" style="margin-bottom:18px">
+    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="card-title">📨 Relances groupées par e-mail</span>
+      <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="emCatRes" checked onchange="renderEmRelances()"> 🔒 Réservés</label>
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="emCatCrit" checked onchange="renderEmRelances()"> 🔴 Critiques</label>
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="emCatMoy" checked onchange="renderEmRelances()"> 🟠 À relancer</label>
+      </span>
+    </div>
+    <div class="card-body" style="padding-bottom:6px">
+      <p class="form-hint" style="margin:0 0 8px">Cochez les clients à relancer, vérifiez l'aperçu du message, puis envoyez. Chaque client reçoit un e-mail personnalisé (nom, dossier, solde). Le serveur refuse les adresses invalides et empêche d'envoyer deux relances au même client dans un délai trop court.</p>
+      <div id="emRelances"></div>
+      <div id="emLotResultat" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center">
+      <span class="card-title">🧾 Journal des e-mails</span>
+      <button class="btn btn-sm btn-outline" onclick="chargerJournalEm().then(renderEmJournal)">🔄 Actualiser</button>
+    </div>
+    <div style="padding:0"><div class="table-wrap"><table id="tEmJournal"></table></div></div>
+  </div>
+</div>
+
 <div class="page" id="page-recap">
   <div class="card">
     <div class="card-header">
@@ -571,7 +604,7 @@ tr:hover td{background:#fafbfc}
         <div class="form-group"><label>Désignation</label><input id="fv_desig" placeholder="Versement 2, Solde..."></div>
         <div class="form-group"><label>Montant (F CFA) *</label><input id="fv_montant" type="number" oninput="majApercuPromo()"></div>
         <div class="form-group"><label>Mode paiement</label>
-          <select id="fv_mode"><option>Espèces</option><option>Virement</option><option>Chèque</option><option>Mobile Money</option></select>
+          <select id="fv_mode"><option>Espèces</option><option>Virement</option><option>Chèque</option><option>Mobile Money</option><option>Imputation de commission</option></select>
         </div>
         <div class="form-group"><label>Référence</label><input id="fv_ref"></div>
         <div class="form-group"><label>Commercial</label>
@@ -777,7 +810,7 @@ tr:hover td{background:#fafbfc}
             <div class="form-group" id="cvModeGroup" style="display:none">
               <label>Nouveau mode de paiement</label>
               <select id="cvNouveauMode">
-                <option>Espèces</option><option>Virement</option><option>Chèque</option><option>Mobile Money</option>
+                <option>Espèces</option><option>Virement</option><option>Chèque</option><option>Mobile Money</option><option>Imputation de commission</option>
               </select>
             </div>
             <div class="form-group" id="cvCommGroup" style="display:none">
@@ -1036,7 +1069,8 @@ tr:hover td{background:#fafbfc}
       <button class="btn btn-outline" onclick="fermer('mRelance')">Fermer</button>
       <button class="btn btn-outline" onclick="copierRelance()">📋 Copier</button>
       <button class="btn" style="background:#25d366;color:#fff" onclick="envoyerWhatsApp()">💬 Envoyer par WhatsApp</button>
-      <button class="btn btn-navy" onclick="envoyerEmailRelance()">✉️ Envoyer par Email</button>
+      <button class="btn btn-orange" id="btnEmailDirect" onclick="envoyerEmailServeur()" title="Envoi direct depuis la boîte e-mail de l'agence, via le serveur BÂTIR">📨 Envoyer l'e-mail maintenant</button>
+      <button class="btn btn-navy" onclick="envoyerEmailRelance()" title="Ouvre votre application de messagerie avec le message pré-rempli">✉️ Ouvrir ma messagerie</button>
     </div>
   </div>
 </div>
@@ -1378,6 +1412,7 @@ function goPage(id, btn){
     versements:renderVersements,
     stock:     renderStock,
     alertes:   renderAlertes,
+    emails:    renderEmails,
     rapports:  renderRapports,
     frais:     renderFrais,
     commissions: renderCommissions,
@@ -1391,13 +1426,14 @@ function goPage(id, btn){
 // ============================================================
 function renderDashboard(){
   const tv = D.versements.reduce((s,v)=>s+(v.montant||0),0);
+  const tvImput = D.versements.filter(v=>v.mode==='Imputation de commission'&&!v.annule).reduce((s,v)=>s+(v.montant||0),0);
   const ca = D.clients.reduce((s,c)=>s+coutTotal(c),0);
   const dispo = D.stock.filter(a=>a.statut==='DISPONIBLE').length;
   const retards = D.clients.filter(c=>statutClient(c)==='Retard').length;
 
   document.getElementById('statsGrid').innerHTML = `
     <div class="stat-card navy"><div class="stat-label">Clients</div><div class="stat-value">${D.clients.length}</div><div class="stat-sub">souscripteurs</div></div>
-    <div class="stat-card orange"><div class="stat-label">Total encaissé</div><div class="stat-value">${fmtM(tv)} F</div><div class="stat-sub">${fmt(tv)}</div></div>
+    <div class="stat-card orange"><div class="stat-label">Total encaissé</div><div class="stat-value">${fmtM(tv)} F</div><div class="stat-sub">${fmt(tv)}${tvImput?` · dont ${fmt(tvImput)} imputé sur commissions (non encaissé)`:''}</div></div>
     <div class="stat-card gold"><div class="stat-label">CA attendu</div><div class="stat-value">${fmtM(ca)} F</div><div class="stat-sub">${pct(tv,ca)}% encaissé</div></div>
     <div class="stat-card success"><div class="stat-label">Stock dispo</div><div class="stat-value">${dispo}</div><div class="stat-sub">sur ${D.stock.length} appts</div></div>
     <div class="stat-card danger"><div class="stat-label">Retards</div><div class="stat-value">${retards}</div><div class="stat-sub">à relancer</div></div>
@@ -2326,6 +2362,13 @@ function buildRecuHTML(c,v,num){
         +'</div>'
         +'<div style="font-size:24px;font-weight:800;color:#00294d">'+fmt(v.montant)+'</div>'
       +'</div>'
+      +(v.mode==='Imputation de commission'
+        ? '<div style="background:#e8f0f7;border:1.5px solid #00294d;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:12px;color:#00294d">'
+          +'<div style="font-weight:800;margin-bottom:6px">💼 RÈGLEMENT PAR IMPUTATION DE COMMISSION</div>'
+          +'Ce montant a été réglé par imputation sur les commissions acquises par le souscripteur auprès de BÂTIR S.A. <b>Aucune somme n\'a été encaissée en espèces.</b> Décompte de référence : <b>'+(v.ref||'—')+'</b>.'
+          +(v.obs?'<div style="margin-top:6px;color:#444">'+String(v.obs).replace(/</g,'&lt;')+'</div>':'')
+        +'</div>'
+        : '')
       // Encadré promotion (bonus lié à ce versement, ou ce versement EST le bonus)
       // — TOUT figure sur ce même reçu : montant réel + bonus + total imputé.
       +((bonusLie || estLigneBonus)
@@ -2669,6 +2712,10 @@ async function sauvegarderVersement(){
   const montant=parseFloat(document.getElementById('fv_montant').value)||0;
   if(!montant){ alert('Le montant est obligatoire.'); return; }
   const c=D.clients.find(x=>x.id===clientId);
+  if(document.getElementById('fv_mode').value==='Imputation de commission' && !document.getElementById('fv_ref').value.trim()){
+    alert("Pour une imputation de commission, indiquez en « Référence » le n° du décompte de commissions signé (ex. DEC-COM-001).");
+    return;
+  }
   const promoActive = document.getElementById('fv_promo').checked;
   const promoTaux = parseFloat(document.getElementById('fv_promoTaux').value)||0;
   const noteOffre = (promoActive && promoTaux>0)
@@ -3123,6 +3170,208 @@ function copierRelance(){
 }
 
 // ============================================================
+// E-MAILS DE RELANCE — envoi via le serveur BÂTIR (boîte e-mail de l'agence)
+// ============================================================
+let EM_STATUS = null, EM_JOURNAL = [];
+const _emSel = new Set();
+const EM_TYPES = { relance:'Relance', frais:'Frais de dossier', info:'Information', libre:'Message' };
+
+function escEm(s){ return String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function emailValide(e){ return /^[^\s@<>()"]+@[^\s@<>()"]+\.[^\s@<>()"]{2,}$/.test(String(e||'').trim()); }
+
+// Sépare « Objet : … » du corps (les modèles e-mail commencent par une ligne Objet)
+function decouperEmail(texte, sujetDefaut){
+  const m = String(texte||'').match(/^\s*Objet\s*:\s*(.+?)\s*(?:\r?\n\s*)+([\s\S]*)$/i);
+  return m ? { sujet:m[1].trim(), message:m[2].trim() } : { sujet:sujetDefaut, message:String(texte||'').trim() };
+}
+
+async function envoyerEmailServeur(){
+  if(!_relanceClient) return;
+  const c = _relanceClient;
+  if(!emailValide(c.email)){ toast("Aucune adresse e-mail valide pour ce client.",'danger'); return; }
+  const defaut = `Cité Sainte-Élisabeth — Dossier ${c.dossier||''}`;
+  const { sujet, message } = decouperEmail(document.getElementById('relanceTexte').value, defaut);
+  if(!message){ toast('Le message est vide.','danger'); return; }
+  if(!confirm(`Envoyer cet e-mail à ${c.nom} (${c.email}) ?\n\nObjet : ${sujet}\n\n${message}`)) return;
+  await _envoyerEmail({ dossier:c.dossier, type:'relance', sujet, message, email:c.email });
+}
+
+async function _envoyerEmail(body, force){
+  const btn = document.getElementById('btnEmailDirect');
+  if(btn) btn.disabled = true;
+  try{
+    const r = await apiFetch('/email/envoyer', { method:'POST', body: JSON.stringify(force ? Object.assign({}, body, { force:true }) : body) });
+    toast(r.simulation ? "📨 E-mail simulé (mode test : rien n'est parti réellement)." : '📨 E-mail envoyé à '+r.email.email+' ✅', 'success');
+    fermer('mRelance');
+    chargerJournalEm();
+  }catch(e){
+    if(!force && /déjà été envoyé/.test(e.message)){
+      if(confirm(e.message + '\n\nRenvoyer quand même ?')){ if(btn) btn.disabled = false; return _envoyerEmail(body, true); }
+    } else {
+      toast(e.message, 'danger');
+    }
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function chargerStatutEm(){
+  try{ EM_STATUS = await apiFetch('/email/status'); }
+  catch(e){ EM_STATUS = { erreur:e.message }; }
+  const el = document.getElementById('emStatut'); if(!el) return;
+  if(EM_STATUS.erreur){
+    el.innerHTML = `<div class="form-hint" style="color:#a32d2d">⚠️ Service e-mail indisponible : ${escEm(EM_STATUS.erreur)}<br>Le module e-mail n'est peut-être pas encore installé sur le serveur.</div>`;
+    return;
+  }
+  const reel = EM_STATUS.mode === 'reel', q = EM_STATUS.quotaJour || {utilise:0,max:0};
+  el.innerHTML = `
+    <div style="display:flex;gap:22px;flex-wrap:wrap;align-items:center">
+      <div><div style="font-size:11px;color:var(--gray);text-transform:uppercase">Mode</div>
+        <span class="badge ${reel?'badge-success':'badge-warning'}">${reel?'✅ Envoi réel':'🧪 Simulation (rien n\'est envoyé)'}</span></div>
+      <div><div style="font-size:11px;color:var(--gray);text-transform:uppercase">Expéditeur</div><b>${escEm(EM_STATUS.expediteur||'non configuré')}</b></div>
+      <div><div style="font-size:11px;color:var(--gray);text-transform:uppercase">Vos envois aujourd'hui</div><b>${q.utilise} / ${q.max}</b></div>
+      <div><div style="font-size:11px;color:var(--gray);text-transform:uppercase">Délai entre 2 relances</div><b>${EM_STATUS.delaiJours} jours</b></div>
+    </div>
+    ${EM_STATUS.message?`<div class="form-hint" style="margin-top:10px;background:#fff8e1;border-radius:6px;padding:8px 10px">${escEm(EM_STATUS.message)}</div>`:''}`;
+}
+
+async function chargerJournalEm(){
+  try{ const r = await apiFetch('/email/journal?limit=300'); EM_JOURNAL = r.journal || []; }
+  catch(e){ EM_JOURNAL = []; }
+  return EM_JOURNAL;
+}
+
+function dernierEmailRelance(dossier){
+  const st = (EM_STATUS && EM_STATUS.mode === 'reel') ? 'envoye' : 'simule';
+  return EM_JOURNAL.find(l => l.dossier === dossier && l.type === 'relance' && l.statut === st) || null;
+}
+function emRecent(dossier){
+  const l = dernierEmailRelance(dossier); if(!l) return false;
+  const delai = ((EM_STATUS && EM_STATUS.delaiJours) || 7) * 864e5;
+  return Date.now() - new Date(l.date).getTime() < delai;
+}
+
+function emCandidats(){
+  const { crit, relance, reserve } = getAlertes();
+  const sel = id => document.getElementById(id) && document.getElementById(id).checked;
+  const out = [];
+  if(sel('emCatRes'))  reserve.forEach(x => out.push({ c:x.c, cat:'res' }));
+  if(sel('emCatCrit')) crit.forEach(x => out.push({ c:x.c, cat:'crit' }));
+  if(sel('emCatMoy'))  relance.forEach(x => out.push({ c:x.c, cat:'moy' }));
+  return out;
+}
+
+// Message de l'e-mail pour un client : modèle « frais » pour les réservés, modèle « email » sinon
+function emMessage(x){
+  const c = x.c;
+  const reste = fmt(resteC(c)), verse = fmt(tvClient(c.id)), total = fmt(coutTotal(c));
+  if(x.cat === 'res'){
+    return { sujet:`Frais de dossier à régler — Dossier ${c.dossier||''}`, message:getModeleTexte('frais', c.nom, c.type||'F3', c.dossier||'-', reste, verse, total) };
+  }
+  const base = decouperEmail(getModeleTexte('email', c.nom, c.type||'F3', c.dossier||'-', reste, verse, total), `Rappel de paiement — Dossier ${c.dossier||''}`);
+  if(x.cat === 'crit') base.sujet = `Retard de paiement — Dossier ${c.dossier||''}`;
+  return base;
+}
+
+function renderEmRelances(){
+  const el = document.getElementById('emRelances'); if(!el) return;
+  const cands = emCandidats();
+  const badgeCat = { res:'<span class="badge badge-danger">🔒 Réservé</span>', crit:'<span class="badge badge-danger">🔴 Critique</span>', moy:'<span class="badge badge-warning">🟠 À relancer</span>' };
+  if(!cands.length){ el.innerHTML = '<div style="text-align:center;padding:24px;color:var(--gray)">✅ Aucun client à relancer dans les catégories sélectionnées</div>'; majBoutonLotEm(); return; }
+  el.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th style="width:34px"></th><th>Client</th><th>E-mail</th><th>Situation</th><th>Reste à payer</th><th>Dernière relance e-mail</th><th></th></tr></thead>
+    <tbody>${cands.map((x,i)=>{
+      const c = x.c, valide = emailValide(c.email), der = dernierEmailRelance(c.dossier), recent = emRecent(c.dossier);
+      const coche = _emSel.has(c.dossier) && valide && !recent;
+      return `<tr>
+        <td><input type="checkbox" ${coche?'checked':''} ${(!valide||recent)?'disabled':''} onchange="basculerEmSel('${escEm(c.dossier)}',this.checked)"></td>
+        <td><b>${escEm(c.nom)}</b><div style="font-size:11px;color:var(--gray)">${escEm(c.dossier||'-')} · ${escEm(c.type||'-')} · ${escEm(c.commercial||'-')}</div></td>
+        <td style="font-size:12px">${valide ? escEm(c.email) : '<span style="color:#a32d2d">⚠️ '+(c.email?escEm(c.email)+' (invalide)':'aucun e-mail')+'</span>'}</td>
+        <td>${badgeCat[x.cat]}</td>
+        <td>${x.cat==='res' ? '<span style="color:var(--gray)">—</span>' : fmt(resteC(c))}</td>
+        <td style="font-size:12px">${der ? new Date(der.date).toLocaleDateString('fr-FR')+(recent?' <span class="badge badge-gray">⏳ récent</span>':'') : '<span style="color:var(--gray)">jamais</span>'}</td>
+        <td><button class="btn btn-sm btn-outline" onclick="apercuEm(${i})">👁 Aperçu</button></td>
+      </tr>`;
+    }).join('')}</tbody></table></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
+      <button class="btn btn-sm btn-outline" onclick="toutSelEm(true)">☑️ Tout sélectionner</button>
+      <button class="btn btn-sm btn-outline" onclick="toutSelEm(false)">Désélectionner</button>
+      <span style="flex:1"></span>
+      <span id="emSelInfo" class="form-hint"></span>
+      <button class="btn btn-orange" id="btnLotEm" onclick="envoyerLotEm()">📨 Envoyer les e-mails</button>
+    </div>`;
+  majBoutonLotEm();
+}
+
+function apercuEm(i){
+  const x = emCandidats()[i]; if(!x) return;
+  const m = emMessage(x);
+  alert(`À : ${x.c.nom} <${x.c.email||'—'}>\nObjet : ${m.sujet}\n\n${m.message}`);
+}
+function basculerEmSel(dossier, on){ if(on) _emSel.add(dossier); else _emSel.delete(dossier); majBoutonLotEm(); }
+function toutSelEm(on){
+  emCandidats().forEach(x=>{
+    const c = x.c;
+    if(on && emailValide(c.email) && !emRecent(c.dossier)) _emSel.add(c.dossier); else if(!on) _emSel.delete(c.dossier);
+  });
+  renderEmRelances();
+}
+function emSelectionnes(){ return emCandidats().filter(x => _emSel.has(x.c.dossier) && emailValide(x.c.email)); }
+function majBoutonLotEm(){
+  const info = document.getElementById('emSelInfo'); if(!info) return;
+  const n = emSelectionnes().length;
+  info.textContent = n ? `${n} client(s) sélectionné(s)` : 'Aucun client sélectionné';
+  const b = document.getElementById('btnLotEm'); if(b) b.disabled = !n;
+}
+
+async function envoyerLotEm(){
+  const items = emSelectionnes();
+  if(!items.length){ toast('Sélectionnez au moins un client.','danger'); return; }
+  const msgs = items.map(x => { const m = emMessage(x); return { dossier:x.c.dossier, type:'relance', sujet:m.sujet, message:m.message, email:x.c.email }; });
+  const reel = EM_STATUS && EM_STATUS.mode === 'reel';
+  if(!confirm(`${msgs.length} client(s) vont recevoir un e-mail de relance.\n${reel?'ENVOI RÉEL — les e-mails partiront vraiment.':'MODE SIMULATION — aucun e-mail ne partira réellement.'}\n\nExemple (${items[0].c.nom}) :\nObjet : ${msgs[0].sujet}\n\n${msgs[0].message}\n\nConfirmer ?`)) return;
+  const btn = document.getElementById('btnLotEm'); if(btn){ btn.disabled = true; btn.textContent = '⏳ Envoi en cours…'; }
+  let envoyes = 0, echecs = 0, simul = false; const problemes = [];
+  try{
+    for(let i=0;i<msgs.length;i+=25){
+      const r = await apiFetch('/email/lot', { method:'POST', body: JSON.stringify({ type:'relance', messages: msgs.slice(i,i+25) }) });
+      simul = r.simulation; envoyes += r.envoyes; echecs += r.echecs;
+      r.resultats.filter(x=>!x.ok).forEach(x=>{ const c = D.clients.find(k=>k.dossier===x.dossier); problemes.push(`${c?c.nom:x.dossier} (${x.dossier}) : ${x.erreur||'non envoyé'}`); });
+    }
+  }catch(e){
+    problemes.push(e.message); echecs = msgs.length - envoyes;
+  }
+  _emSel.clear();
+  await chargerJournalEm();
+  renderEmRelances(); renderEmJournal(); chargerStatutEm();
+  document.getElementById('emLotResultat').innerHTML = `<div style="border:1px solid var(--border);border-radius:8px;padding:10px 14px;background:${echecs?'#fff8e1':'#f0fff4'}">
+    <b>${simul?'🧪 Simulation : ':'📨 '}${envoyes} e-mail(s) ${simul?'simulé(s)':'envoyé(s)'}${echecs?` · ${echecs} non envoyé(s)`:''}</b>
+    ${problemes.length?`<ul style="margin:6px 0 0 18px;font-size:12px">${problemes.map(p=>'<li>'+escEm(p)+'</li>').join('')}</ul>`:''}</div>`;
+  toast(`${simul?'🧪':'📨'} ${envoyes} e-mail(s) ${simul?'simulé(s)':'envoyé(s)'}${echecs?' · '+echecs+' non envoyé(s)':''}`, echecs ? 'danger' : 'success');
+  if(btn){ btn.textContent = '📨 Envoyer les e-mails'; }
+}
+
+function renderEmJournal(){
+  const t = document.getElementById('tEmJournal'); if(!t) return;
+  const badge = { envoye:'<span class="badge badge-success">✅ Envoyé</span>', simule:'<span class="badge badge-gray">🧪 Simulé</span>', echec:'<span class="badge badge-danger">❌ Échec</span>' };
+  t.innerHTML = `<thead><tr><th>Date</th><th>Client</th><th>Type</th><th>Statut</th><th>Objet</th><th>Par</th></tr></thead>
+    <tbody>${EM_JOURNAL.length ? EM_JOURNAL.slice(0,100).map(l=>`<tr>
+      <td style="white-space:nowrap;font-size:12px">${new Date(l.date).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</td>
+      <td><b>${escEm(l.nomClient||'-')}</b><div style="font-size:11px;color:var(--gray)">${escEm(l.dossier||'')} · ${escEm(l.email||'')}</div></td>
+      <td>${EM_TYPES[l.type]||escEm(l.type)}</td>
+      <td>${badge[l.statut]||escEm(l.statut)}${l.erreur?`<div style="font-size:11px;color:#a32d2d;max-width:240px">${escEm(l.erreur)}</div>`:''}</td>
+      <td style="font-size:12px;max-width:320px">${escEm(l.sujet||'')}</td>
+      <td style="font-size:12px">${escEm(l.par||'')}</td></tr>`).join('') : '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--gray)">Aucun e-mail envoyé pour le moment</td></tr>'}</tbody>`;
+}
+
+async function renderEmails(){
+  chargerStatutEm();
+  await chargerJournalEm();
+  renderEmRelances();
+  renderEmJournal();
+}
+
+// ============================================================
 // RAPPORTS
 // ============================================================
 function renderRapports(){
@@ -3490,7 +3739,8 @@ function genererRecap(){
     return;
   }
 
-  const totalMontant = lignes.reduce(function(s,l){return s+l.montant;},0);
+  const totalImput = lignes.filter(function(l){return l.mode==='Imputation de commission';}).reduce(function(s,l){return s+l.montant;},0);
+  const totalMontant = lignes.reduce(function(s,l){return s+l.montant;},0) - totalImput;
   const nbClients = [...new Set(lignes.map(l=>l.clientId))].length;
 
   // Grouper par objet pour le résumé
@@ -3517,6 +3767,7 @@ function genererRecap(){
   html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0">';
   html += '<div class="stat-card navy" style="margin:0"><div class="stat-label">Période</div><div class="stat-value" style="font-size:18px">'+labelMois+'</div></div>';
   html += '<div class="stat-card orange" style="margin:0"><div class="stat-label">Total encaissé</div><div class="stat-value" style="font-size:18px">'+fmtM(totalMontant)+' F</div><div class="stat-sub">'+fmt(totalMontant)+'</div></div>';
+  if(totalImput) html += '<div class="stat-card gold" style="margin:0"><div class="stat-label">Imputé sur commissions</div><div class="stat-value" style="font-size:18px">'+fmtM(totalImput)+' F</div><div class="stat-sub">non encaissé</div></div>';
   html += '<div class="stat-card navy" style="margin:0"><div class="stat-label">Opérations</div><div class="stat-value" style="font-size:18px">'+lignes.length+'</div></div>';
   html += '<div class="stat-card success" style="margin:0"><div class="stat-label">Clients</div><div class="stat-value" style="font-size:18px">'+nbClients+'</div></div>';
   html += '</div>';
