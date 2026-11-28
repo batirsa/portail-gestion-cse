@@ -443,6 +443,16 @@ tr:hover td{background:#fafbfc}
     Un dossier devient éligible à la commission dès que l'apport initial versé atteint <strong>10%</strong> (dossiers au prix CNPS) ou <strong>20%</strong> (autres) de l'apport requis.
     Le montant (entre 500 000 et 1 500 000 F CFA) est à fixer au cas par cas.
   </p>
+  <div class="card" style="margin-bottom:18px">
+    <div style="padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--border)">
+      <div>
+        <div style="font-weight:700;font-size:14px;color:var(--navy)">💼 Décomptes de commissions — imputation sur logement &amp; reversements</div>
+        <div class="form-hint" style="margin:2px 0 0">Pour un commercial ou apporteur d'affaires qui utilise ses commissions pour régler un logement. Le portail empêche d'imputer ou de reverser plus que le solde acquis.</div>
+      </div>
+      <button class="btn btn-orange btn-sm" onclick="ouvrirNouveauDecompte()">➕ Nouveau décompte</button>
+    </div>
+    <div class="table-wrap"><table id="tDecomptes"></table></div>
+  </div>
   <div class="stats-grid" id="commissionStatsGrid" style="margin-bottom:18px"></div>
   <div class="toolbar">
     <input class="search-box" id="commissionSearch" type="text" placeholder="🔍 Client, dossier, commercial..." oninput="renderCommissions()">
@@ -711,6 +721,48 @@ tr:hover td{background:#fafbfc}
     </div>
     <div class="modal-body" id="mFicheBody"></div>
     <div class="modal-footer" id="mFicheFooter"></div>
+  </div>
+</div>
+
+<!-- ===== MODAL DECOMPTE DE COMMISSIONS ===== -->
+<div class="modal-overlay" id="mDecompte">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title">➕ Nouveau décompte de commissions</div><button class="modal-close" onclick="fermer('mDecompte')">×</button></div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>Bénéficiaire *</label><input id="dc_benef" placeholder="Nom et prénoms"></div>
+        <div class="form-group"><label>Qualité</label>
+          <select id="dc_qualite"><option>Commercial BÂTIR</option><option>Apporteur d'affaires</option><option>Intermédiaire CNPS</option><option>Autre</option></select>
+        </div>
+        <div class="form-group"><label>Commissions acquises (F CFA) *</label><input id="dc_montant" type="number" placeholder="ex : 44000000"></div>
+        <div class="form-group"><label>Date</label><input id="dc_date" type="date"></div>
+      </div>
+      <div class="form-group" style="margin-top:10px"><label>Note (origine des commissions, dossiers concernés...)</label><textarea id="dc_note"></textarea></div>
+      <div id="dc_aide" class="form-hint" style="margin-top:6px"></div>
+      <div class="alert alert-warning" style="margin-top:10px">Ne saisissez que des commissions <b>réellement acquises</b> (apports déjà versés). Le n° de décompte est créé automatiquement.</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="fermer('mDecompte')">Annuler</button>
+      <button class="btn btn-orange" onclick="sauvegarderDecompte()">Créer le décompte</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="mReversement">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title">💵 Reversement en espèces</div><button class="modal-close" onclick="fermer('mReversement')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="rv_ref">
+      <div id="rv_info" class="alert alert-info"></div>
+      <div class="form-grid">
+        <div class="form-group"><label>Date *</label><input id="rv_date" type="date"></div>
+        <div class="form-group"><label>Montant remis (F CFA) *</label><input id="rv_montant" type="number"></div>
+      </div>
+      <div class="form-group" style="margin-top:10px"><label>Note (n° de la décharge signée)</label><input id="rv_note"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="fermer('mReversement')">Annuler</button>
+      <button class="btn btn-orange" onclick="sauvegarderReversement()">Enregistrer le reversement</button>
+    </div>
   </div>
 </div>
 
@@ -1328,11 +1380,14 @@ function renderSessionBadge(){
 // pour ne pas casser le reste de l'application : c.id ← c.dossier, v.clientId ← v.dossier, etc.)
 async function chargerDonnees(silencieux){
   try{
-    const [clientsRes, paiementsRes, stockRes] = await Promise.all([
+    const [clientsRes, paiementsRes, stockRes, decRes] = await Promise.all([
       apiFetch('/clients?scope=team'),
       apiFetch('/paiements'),
       apiFetch('/stock'),
+      apiFetch('/decomptes').catch(()=>null), // module décomptes pas encore déployé côté serveur : non bloquant
     ]);
+    D.decomptes = decRes ? (decRes.decomptes||[]) : [];
+    D.decomptesDispo = !!decRes;
     D.clients = (clientsRes.clients||[]).map(c=>{
       c.id = c.dossier;
       c.appt = c.porte;
@@ -2713,8 +2768,19 @@ async function sauvegarderVersement(){
   if(!montant){ alert('Le montant est obligatoire.'); return; }
   const c=D.clients.find(x=>x.id===clientId);
   if(document.getElementById('fv_mode').value==='Imputation de commission' && !document.getElementById('fv_ref').value.trim()){
-    alert("Pour une imputation de commission, indiquez en « Référence » le n° du décompte de commissions signé (ex. DEC-COM-001).");
+    alert("Pour une imputation de commission, indiquez en « Référence » le n° du décompte de commissions (ex. DEC-COM-001).");
     return;
+  }
+  if(document.getElementById('fv_mode').value==='Imputation de commission'){
+    const refImp = document.getElementById('fv_ref').value.trim();
+    const mImp = parseFloat(document.getElementById('fv_montant').value)||0;
+    try{
+      const r = await apiFetch('/decomptes/verifier-imputation', { method:'POST', body: JSON.stringify({ ref: refImp, montant: mImp }) });
+      if(!r.ok){ alert(r.error||'Imputation refusée.'); return; }
+    }catch(e){
+      alert((e && e.message) || "Contrôle des commissions impossible : l'imputation n'est pas enregistrée.");
+      return;
+    }
   }
   const promoActive = document.getElementById('fv_promo').checked;
   const promoTaux = parseFloat(document.getElementById('fv_promoTaux').value)||0;
@@ -4560,7 +4626,72 @@ function renderCommissionStats(){
   `;
 }
 
+// ---- DÉCOMPTES DE COMMISSIONS (imputation sur logement & reversements) ----
+function renderDecomptes(){
+  const t = document.getElementById('tDecomptes'); if(!t) return;
+  const L = D.decomptes||[];
+  if(!D.decomptesDispo){
+    t.innerHTML = '<tbody><tr><td style="padding:14px;color:var(--gray);font-size:12px">Module non disponible : mettez à jour le serveur (routes/decomptes.js) puis rechargez.</td></tr></tbody>'; return;
+  }
+  if(!L.length){
+    t.innerHTML = '<tbody><tr><td style="padding:14px;color:var(--gray);font-size:12px">Aucun décompte. Cliquez sur « Nouveau décompte » pour en créer un.</td></tr></tbody>'; return;
+  }
+  t.innerHTML = '<thead><tr><th>Décompte</th><th>Bénéficiaire</th><th>Acquis</th><th>Imputé logements</th><th>Reversé espèces</th><th>Solde disponible</th><th>Actions</th></tr></thead><tbody>'
+   + L.map(d=>{
+      const imp = D.versements.filter(v=>v.mode==='Imputation de commission'&&!v.annule&&String(v.ref||'').trim().toLowerCase()===String(d.ref).toLowerCase());
+      const detail = imp.map(v=>{const c=D.clients.find(x=>x.id===v.clientId);return (c?c.dossier:'?')+' : '+fmt(v.montant);}).join(' · ');
+      return '<tr>'
+        +'<td><span class="badge badge-navy">'+d.ref+'</span><div style="font-size:10px;color:var(--gray)">'+(d.date||'')+'</div></td>'
+        +'<td><strong>'+d.beneficiaire+'</strong><div style="font-size:11px;color:var(--gray)">'+(d.qualite||'')+'</div></td>'
+        +'<td style="font-weight:700">'+fmt(d.montant)+'</td>'
+        +'<td>'+fmt(d.impute)+(detail?'<div style="font-size:10px;color:var(--gray)">'+detail+'</div>':'')+'</td>'
+        +'<td>'+fmt(d.reverse)+((d.reversements||[]).length?'<div style="font-size:10px;color:var(--gray)">'+d.reversements.length+' remise(s)</div>':'')+'</td>'
+        +'<td style="font-weight:800;color:'+(d.solde>0?'var(--success)':'var(--gray)')+'">'+fmt(d.solde)+'</td>'
+        +'<td style="white-space:nowrap"><button class="btn btn-sm btn-navy" onclick="ouvrirReversement(\''+d.ref+'\')" '+(d.solde>0?'':'disabled')+'>💵 Reversement</button></td>'
+      +'</tr>';
+    }).join('')+'</tbody>';
+}
+function ouvrirNouveauDecompte(){
+  ['dc_benef','dc_montant','dc_note'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('dc_date').value = today();
+  document.getElementById('dc_aide').textContent = '';
+  ouvrir('mDecompte');
+}
+async function sauvegarderDecompte(){
+  const body = { beneficiaire: document.getElementById('dc_benef').value.trim(), qualite: document.getElementById('dc_qualite').value,
+    montant: parseFloat(document.getElementById('dc_montant').value)||0, date: document.getElementById('dc_date').value, note: document.getElementById('dc_note').value };
+  if(!body.beneficiaire){ toast('Le nom du bénéficiaire est obligatoire.','danger'); return; }
+  if(!(body.montant>0)){ toast('Indiquez le montant des commissions acquises.','danger'); return; }
+  try{
+    const { decompte } = await apiFetch('/decomptes', { method:'POST', body: JSON.stringify(body) });
+    D.decomptes.push(decompte); D.decomptesDispo = true;
+    fermer('mDecompte'); renderDecomptes();
+    toast('✅ Décompte '+decompte.ref+' créé. Utilisez cette référence pour les imputations.','success');
+  }catch(e){ toast(e.message||'Erreur lors de la création du décompte.','danger'); }
+}
+function ouvrirReversement(ref){
+  const d = (D.decomptes||[]).find(x=>x.ref===ref); if(!d) return;
+  document.getElementById('rv_ref').value = ref;
+  document.getElementById('rv_date').value = today();
+  document.getElementById('rv_montant').value = '';
+  document.getElementById('rv_note').value = '';
+  document.getElementById('rv_info').innerHTML = '<b>'+d.ref+'</b> — '+d.beneficiaire+'<br>Solde disponible : <b>'+fmt(d.solde)+'</b>';
+  ouvrir('mReversement');
+}
+async function sauvegarderReversement(){
+  const ref = document.getElementById('rv_ref').value;
+  const montant = parseFloat(document.getElementById('rv_montant').value)||0;
+  if(!(montant>0)){ toast('Indiquez le montant remis.','danger'); return; }
+  try{
+    const { decompte } = await apiFetch('/decomptes/'+encodeURIComponent(ref)+'/reversements', { method:'POST', body: JSON.stringify({ montant, date: document.getElementById('rv_date').value, note: document.getElementById('rv_note').value }) });
+    const i = D.decomptes.findIndex(x=>x.ref===ref); if(i>=0) D.decomptes[i]=decompte;
+    fermer('mReversement'); renderDecomptes();
+    toast('✅ Reversement de '+fmt(montant)+' enregistré. Pensez à la décharge signée.','success');
+  }catch(e){ toast(e.message||'Reversement refusé.','danger'); }
+}
+
 function renderCommissions(){
+  renderDecomptes();
   renderCommissionStats();
   const t = document.getElementById('tCommissions');
   const search = (document.getElementById('commissionSearch').value||'').toLowerCase();
