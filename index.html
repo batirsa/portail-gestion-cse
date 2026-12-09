@@ -1550,7 +1550,7 @@ function renderDashboard(){
 // comprenne d'où vient le prix d'un dossier.
 function badgeOffreGestion(c){
   if(!c || !c.promoOffre) return '';
-  const limite = (c.promoDateLimite||'2026-12-31').split('-').reverse().join('/');
+  const limite = (c.promoDateLimite||'2027-03-30').split('-').reverse().join('/');
   if(c.promoStatut==='Expirée') return ' <span class="badge" style="background:#fdeaea;color:#a32d2d;font-size:10px" title="Apport promotionnel non soldé au '+limite+' : prix normal appliqué">⏰ Promo expirée</span>';
   if(c.promoStatut==='Maintenue') return ' <span class="badge" style="background:#e8f5ee;color:#1a7a4a;font-size:10px" title="Apport promotionnel soldé dans les délais">✅ Promo acquise</span>';
   return ' <span class="badge" style="background:#fdeee6;color:#a04000;font-size:10px" title="Apport promotionnel à solder avant le '+limite+'">🔥 Promo → '+limite+'</span>';
@@ -1558,7 +1558,7 @@ function badgeOffreGestion(c){
 
 function bandeauOffreGestion(c){
   if(!c || !c.promoOffre) return '';
-  const limite = new Date((c.promoDateLimite||'2026-12-31')+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+  const limite = new Date((c.promoDateLimite||'2027-03-30')+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
   const requis = c.promoApportRequis||0, verse = c.promoApportVerse||0;
   const reste = Math.max(0, requis-verse);
   let couleur, fond, texte;
@@ -4992,7 +4992,7 @@ function buildRecuFraisHTML(c, f){
 // n'est pas en offre. (c.prix est déjà le prix applicable, calculé par le serveur.)
 function noteOffreRecuFrais(c){
   if(!c || !c.promoOffre) return '';
-  const limite = new Date((c.promoDateLimite||'2026-12-31')+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+  const limite = new Date((c.promoDateLimite||'2027-03-30')+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
   const requis = fmt(c.promoApportRequis||0), normal = fmt(c.promoPrixNormal||0);
   let titre, corps, fond='#fdeee6', bord='#f3a77a', couleur='#7a3300';
   if(c.promoStatut==='Expirée'){
