@@ -138,7 +138,7 @@ async function api(path, opt) {
   if (opt.blob) { if (!r.ok) throw new Error('Erreur ' + r.status); return r.blob(); }
   let d = null; try { d = await r.json(); } catch (e) {}
   if (r.status === 401) throw new Error('Session expirée : reconnecte-toi au portail de gestion.');
-  if (r.status === 403) throw new Error("Ce compte n'a pas le droit d'utiliser cet outil (administrateur / chef d'agence).");
+  if (r.status === 403) throw new Error((d && d.error) || "Ce compte n'a pas le droit d'utiliser cet outil (administrateur / chef d'agence).");
   if (!r.ok) throw new Error((d && d.error) || 'Erreur ' + r.status);
   return d;
 }
