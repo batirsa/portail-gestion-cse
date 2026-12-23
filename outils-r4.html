@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Passage en R+4 et penthouses — BÂTIR S.A.</title>
+<style>
+  :root{--bleu:#12355b;--vert:#1f7a4d;--rouge:#b3261e;--orange:#b86e00;--gris:#5f6b7a;--bord:#d9e0e8;--fond:#f4f6f9}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--fond);color:#1b2530;line-height:1.45}
+  header{background:var(--bleu);color:#fff;padding:14px 18px}
+  header h1{margin:0;font-size:18px}
+  header p{margin:2px 0 0;font-size:13px;opacity:.85}
+  main{max-width:980px;margin:0 auto;padding:14px}
+  .carte{background:#fff;border:1px solid var(--bord);border-radius:10px;padding:16px;margin-bottom:14px}
+  .carte h2{margin:0 0 8px;font-size:16px;color:var(--bleu)}
+  .carte p{margin:6px 0}
+  .muted{color:var(--gris);font-size:13px}
+  button{font:inherit;border:0;border-radius:8px;padding:10px 14px;cursor:pointer;background:var(--bleu);color:#fff;font-weight:600}
+  button.sec{background:#e8edf3;color:var(--bleu)}
+  button.vert{background:var(--vert)}
+  button.rouge{background:var(--rouge)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  input[type=text]{font:inherit;padding:9px 10px;border:1px solid var(--bord);border-radius:8px;width:100%;max-width:260px}
+  .ligne{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+  .grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+  .stat{background:var(--fond);border-radius:8px;padding:10px;text-align:center}
+  .stat b{display:block;font-size:22px;color:var(--bleu)}
+  .stat span{font-size:12px;color:var(--gris)}
+  .alerte{border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px}
+  .alerte.err{background:#fdecea;color:#7a1712;border:1px solid #f3b8b3}
+  .alerte.ok{background:#e7f5ec;color:#14532d;border:1px solid #a9d9bb}
+  .alerte.info{background:#eef4fb;color:#12355b;border:1px solid #c4d8ee}
+  .alerte.warn{background:#fff4e0;color:#7a4a00;border:1px solid #f1d199}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:6px 8px;border-bottom:1px solid var(--bord);text-align:left;white-space:nowrap}
+  th{background:var(--fond);position:sticky;top:0}
+  .defile{max-height:340px;overflow:auto;border:1px solid var(--bord);border-radius:8px;margin-top:8px}
+  .fleche{color:var(--orange);font-weight:700}
+  ol{padding-left:20px;margin:6px 0}
+  details summary{cursor:pointer;font-weight:600;color:var(--rouge)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Passage de la Cité Sainte-Élisabeth en R+4 et penthouses</h1>
+  <p>Outil réservé à l'administrateur / chef d'agence — rien n'est modifié tant que tu n'as pas cliqué sur « Appliquer ».</p>
+</header>
+<main>
+
+<div id="pasConnecte" class="carte" hidden>
+  <h2>Connexion nécessaire</h2>
+  <p>Connecte-toi d'abord au <b>portail de gestion</b> avec ton compte, puis rouvre cette page depuis le même navigateur.</p>
+</div>
+
+<div id="app" hidden>
+
+  <section class="carte">
+    <h2>Étape 1 — Voir ce qui va changer (aperçu)</h2>
+    <p class="muted">Calcule la nouvelle numérotation sans rien enregistrer.</p>
+    <div class="ligne"><button id="bApercu">🔍 Calculer l'aperçu</button><span id="etatApercu" class="muted"></span></div>
+    <div id="resApercu" hidden>
+      <div id="alertes"></div>
+      <div class="grille" id="stats"></div>
+      <div id="corr"></div>
+      <h3 style="margin:14px 0 4px;font-size:15px">Dossiers dont le numéro change</h3>
+      <p class="muted">Ces clients (et leurs documents déjà remis) devront être informés du nouveau numéro.</p>
+      <div class="defile"><table id="tDoss"></table></div>
+      <h3 style="margin:14px 0 4px;font-size:15px">Tableau complet ancien n° → nouveau n°</h3>
+      <div class="ligne">
+        <input type="text" id="filtre" placeholder="Filtrer (n°, bâtiment, client…)">
+        <label class="muted"><input type="checkbox" id="seulModif"> numéros modifiés seulement</label>
+        <button class="sec" id="bCsv">⬇ Télécharger (Excel/CSV)</button>
+      </div>
+      <div class="defile"><table id="tTout"></table></div>
+      <p class="muted">Affichage limité aux 400 premières lignes : le fichier Excel contient tout.</p>
+    </div>
+  </section>
+
+  <section class="carte" id="cApplique">
+    <h2>Étape 2 — Appliquer</h2>
+    <p>Une <b>sauvegarde complète</b> est faite automatiquement juste avant. Après application, les commerciaux utilisent immédiatement les nouveaux numéros.</p>
+    <p class="muted">Conseil : faire cette opération en dehors des heures de vente, et prévenir l'équipe avant.</p>
+    <div class="ligne">
+      <input type="text" id="conf" placeholder="Tape : MIGRER R+4" autocomplete="off">
+      <button class="rouge" id="bAppliquer" disabled>Appliquer la migration</button>
+    </div>
+    <div id="resAppliquer"></div>
+  </section>
+
+  <section class="carte">
+    <h2>Penthouses — ouverture à la vente</h2>
+    <p class="muted">Les penthouses sont créés « non ouverts à la vente » : invisibles pour les commerciaux et sur le plan public. Un penthouse sans prix ne peut pas être ouvert (renseigne d'abord son prix et sa surface dans le portail de gestion).</p>
+    <div class="ligne"><button class="sec" id="bPh">↻ Voir l'état</button></div>
+    <div id="etatPh" class="muted" style="margin-top:8px"></div>
+    <div class="ligne">
+      <input type="text" id="immPh" placeholder="Immeuble (ex. 41) — vide = tous" style="max-width:220px">
+      <button class="vert" id="bOuvrir">Ouvrir à la vente</button>
+      <button class="sec" id="bFermer">Refermer (non ouvert)</button>
+    </div>
+    <div id="resPh"></div>
+  </section>
+
+  <section class="carte">
+    <h2>Sauvegarde et retour en arrière</h2>
+    <div class="ligne"><button class="sec" id="bSauv">⬇ Télécharger la sauvegarde « avant R+4 »</button></div>
+    <details style="margin-top:12px">
+      <summary>Annuler la migration (zone dangereuse)</summary>
+      <p class="alerte warn">Remet <b>toutes</b> les données (stock, dossiers, paiements…) dans l'état d'avant la migration. <b>Tout ce qui a été saisi depuis (nouveaux dossiers, paiements) sera perdu.</b> À n'utiliser qu'immédiatement après une erreur.</p>
+      <div class="ligne">
+        <input type="text" id="confR" placeholder="Tape : RESTAURER" autocomplete="off">
+        <button class="rouge" id="bRestaurer" disabled>Restaurer l'état d'avant</button>
+      </div>
+      <div id="resRestaurer"></div>
+    </details>
+  </section>
+</div>
+</main>
+
+<script>
+const API_BASE = 'https://cse-batir-sa-server-production.up.railway.app/api';
+const TOKEN_KEY = 'cse_gestion_auth_token';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let token = null;
+try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
+let apercu = null;
+
+async function api(path, opt) {
+  opt = opt || {};
+  const h = Object.assign({ Authorization: 'Bearer ' + token }, opt.headers || {});
+  if (opt.body) h['Content-Type'] = 'application/json';
+  let r;
+  try { r = await fetch(API_BASE + path, Object.assign({}, opt, { headers: h })); }
+  catch (e) { throw new Error('Impossible de joindre le serveur.'); }
+  if (opt.blob) { if (!r.ok) throw new Error('Erreur ' + r.status); return r.blob(); }
+  let d = null; try { d = await r.json(); } catch (e) {}
+  if (r.status === 401) throw new Error('Session expirée : reconnecte-toi au portail de gestion.');
+  if (r.status === 403) throw new Error("Ce compte n'a pas le droit d'utiliser cet outil (administrateur / chef d'agence).");
+  if (!r.ok) throw new Error((d && d.error) || 'Erreur ' + r.status);
+  return d;
+}
+function telecharger(blob, nom) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+const nb = (n) => Number(n || 0).toLocaleString('fr-FR');
+const alerte = (cls, html) => `<div class="alerte ${cls}">${html}</div>`;
+const modifie = (l) => { if (l.nouveauStock) return false; const a = Number(l.ancien), b = Number(l.nouveau); return (isNaN(a) || isNaN(b)) ? l.ancien !== l.nouveau : a !== b; };
+
+if (!token) { $('#pasConnecte').hidden = false; } else { $('#app').hidden = false; }
+
+function tableauLignes(el, lignes) {
+  el.innerHTML = '<thead><tr><th>Ancien n°</th><th></th><th>Nouveau n°</th><th>Immeuble</th><th>Étage</th><th>Type</th><th>Statut</th><th>Dossier</th><th>Client</th></tr></thead><tbody>' +
+    lignes.map((l) => `<tr><td>${esc(l.ancien) || (l.nouveauStock ? '<i>nouveau</i>' : '')}</td><td class="fleche">${modifie(l) ? '→' : ''}</td><td><b>${esc(l.nouveau)}</b></td><td>${esc(l.bat)}</td><td>${esc(l.etage)}</td><td>${esc(l.type)}</td><td>${esc(l.statut)}</td><td>${esc(l.dossier)}</td><td>${esc(l.client)}</td></tr>`).join('') + '</tbody>';
+}
+function majTout() {
+  if (!apercu) return;
+  const q = $('#filtre').value.trim().toLowerCase();
+  const sm = $('#seulModif').checked;
+  const l = apercu.lignes.filter((x) => (!sm || modifie(x)) && (!q || JSON.stringify(x).toLowerCase().includes(q)));
+  tableauLignes($('#tTout'), l.slice(0, 400));
+}
+$('#filtre').oninput = majTout; $('#seulModif').onchange = majTout;
+
+$('#bApercu').onclick = async () => {
+  $('#etatApercu').textContent = 'Calcul en cours…';
+  try {
+    apercu = await api('/migration-r4/apercu');
+    $('#etatApercu').textContent = '';
+    $('#resApercu').hidden = false;
+    let h = '';
+    if (apercu.dejaFait) h += alerte('ok', '✅ La migration a déjà été appliquée. Le tableau ci-dessous est celui qui a été appliqué.');
+    apercu.erreurs.forEach((e) => { h += alerte('err', '⛔ ' + esc(e)); });
+    apercu.infos.forEach((e) => { h += alerte('info', 'ℹ️ ' + esc(e)); });
+    $('#alertes').innerHTML = h;
+    const s = apercu.stats || {};
+    const cases = [
+      ['immeubles', 'immeubles'], ['batiments', 'bâtiments'], ['reguliersAvant', 'appartements avant'], ['reguliersApres', 'appartements après'],
+      ['r4Crees', 'appartements R+4 créés'], ['penthousesTotal', 'penthouses'], ['penthousesCrees', 'penthouses créés'],
+      ['appartementsRenumerotes', 'numéros modifiés'], ['dossiersImpactes', 'dossiers concernés'], ['etiquettesCorrigees', 'étiquettes corrigées'],
+    ];
+    $('#stats').innerHTML = cases.filter((c) => s[c[0]] != null).map((c) => `<div class="stat"><b>${nb(s[c[0]])}</b><span>${c[1]}</span></div>`).join('');
+    let c = '';
+    if (apercu.corrections && apercu.corrections.length) {
+      c = '<p><b>Corrections d\'étiquettes (îlot / bâtiment mal saisis)</b> — les numéros ne changent pas pour autant :</p><ol>' +
+        apercu.corrections.map((x) => `<li>n° ${esc(x.ancien)} : îlot ${esc(x.ilotAvant)} / bât. ${esc(x.batAvant)} → îlot ${esc(x.ilotApres)} / bât. ${esc(x.batApres)}</li>`).join('') + '</ol>';
+    }
+    const cp = apercu.copiesAMettreAJour || {};
+    if (Object.keys(cp).length) c += '<p class="muted">Copies du numéro mises à jour dans les dossiers : ' + Object.keys(cp).map((k) => `${esc(k)} (${cp[k]})`).join(', ') + '.</p>';
+    $('#corr').innerHTML = c;
+    tableauLignes($('#tDoss'), apercu.lignes.filter((l) => l.dossier && modifie(l)));
+    majTout();
+    $('#bAppliquer').disabled = !(apercu.erreurs.length === 0 && !apercu.dejaFait && $('#conf').value.trim() === 'MIGRER R+4');
+  } catch (e) { $('#etatApercu').textContent = ''; $('#resApercu').hidden = true; $('#alertes').innerHTML = ''; alert(e.message); }
+};
+
+$('#bCsv').onclick = async () => {
+  try { telecharger(await api('/migration-r4/correspondance.csv', { blob: true }), 'correspondance-numeros-CSE.csv'); }
+  catch (e) { alert(e.message); }
+};
+
+$('#conf').oninput = () => { $('#bAppliquer').disabled = !(apercu && apercu.erreurs.length === 0 && !apercu.dejaFait && $('#conf').value.trim() === 'MIGRER R+4'); };
+$('#bAppliquer').onclick = async () => {
+  $('#bAppliquer').disabled = true;
+  $('#resAppliquer').innerHTML = alerte('info', 'Migration en cours, ne ferme pas la page…');
+  try {
+    const r = await api('/migration-r4/appliquer', { method: 'POST', body: JSON.stringify({ confirmation: 'MIGRER R+4' }) });
+    const s = r.stats;
+    $('#resAppliquer').innerHTML = alerte('ok', `✅ <b>Migration appliquée.</b> ${nb(s.reguliersApres)} appartements, ${nb(s.penthousesTotal)} penthouses, ${nb(s.dossiersImpactes)} dossiers renumérotés. Télécharge le tableau de correspondance (étape 1) et préviens l'équipe.`);
+    $('#conf').value = '';
+    $('#bApercu').click();
+    chargerPh();
+  } catch (e) { $('#resAppliquer').innerHTML = alerte('err', '⛔ ' + esc(e.message)); }
+};
+
+async function chargerPh() {
+  try {
+    const p = await api('/migration-r4/penthouses');
+    $('#etatPh').innerHTML = p.total
+      ? `<b>${p.total}</b> penthouses : <b>${p.bloques}</b> non ouverts à la vente (dont <b>${p.sansPrix}</b> sans prix), <b>${p.ouverts}</b> ouverts, <b>${p.attribues}</b> déjà attribués/réservés.`
+      : 'Aucun penthouse pour le moment (ils sont créés lors de la migration).';
+  } catch (e) { $('#etatPh').textContent = e.message; }
+}
+$('#bPh').onclick = chargerPh;
+async function ouverture(ouvrir) {
+  const imm = $('#immPh').value.trim();
+  const q = ouvrir ? `Ouvrir à la vente les penthouses${imm ? ' de l\'immeuble ' + imm : ''} qui ont un prix ?\nIls deviendront visibles pour tous les commerciaux.` : `Refermer à la vente les penthouses${imm ? ' de l\'immeuble ' + imm : ''} ?`;
+  if (!confirm(q)) return;
+  try {
+    const r = await api('/migration-r4/ouverture', { method: 'POST', body: JSON.stringify({ ouvrir, immeuble: imm || undefined }) });
+    $('#resPh').innerHTML = alerte('ok', `${r.modifies} penthouse(s) modifié(s).` + (r.ignoresSansPrix ? ` ${r.ignoresSansPrix} ignoré(s) car sans prix.` : ''));
+    chargerPh();
+  } catch (e) { $('#resPh').innerHTML = alerte('err', esc(e.message)); }
+}
+$('#bOuvrir').onclick = () => ouverture(true);
+$('#bFermer').onclick = () => ouverture(false);
+
+$('#bSauv').onclick = async () => {
+  try { telecharger(await api('/migration-r4/sauvegarde-avant', { blob: true }), 'sauvegarde-avant-R4.json'); }
+  catch (e) { alert('Aucune sauvegarde disponible (la migration n\'a pas encore été appliquée).'); }
+};
+$('#confR').oninput = () => { $('#bRestaurer').disabled = $('#confR').value.trim() !== 'RESTAURER'; };
+$('#bRestaurer').onclick = async () => {
+  if (!confirm('Dernière vérification : toutes les données reviennent à leur état d\'avant la migration. Continuer ?')) return;
+  try {
+    await api('/migration-r4/restaurer', { method: 'POST', body: JSON.stringify({ confirmation: 'RESTAURER' }) });
+    $('#resRestaurer').innerHTML = alerte('ok', '✅ État d\'avant la migration restauré.');
+    $('#confR').value = ''; $('#bRestaurer').disabled = true;
+  } catch (e) { $('#resRestaurer').innerHTML = alerte('err', esc(e.message)); }
+};
+if (token) chargerPh();
+</script>
+</body>
+</html>
