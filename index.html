@@ -1117,13 +1117,22 @@ tr:hover td{background:#fafbfc}
     </div>
     <div class="modal-body">
       <div class="form-group" style="margin-bottom:12px">
+        <label>Niveau de relance</label>
+        <select id="relanceNiveau" onchange="appliquerModele()">
+          <option value="auto">Automatique (selon les jours sans versement)</option>
+          <option value="1">1 — Rappel aimable</option>
+          <option value="2">2 — Relance ferme</option>
+          <option value="3">3 — Dernière relance</option>
+        </select>
+        <div id="relanceNiveauInfo" class="form-hint" style="margin-top:4px"></div>
+      </div>
+      <div class="form-group" style="margin-bottom:12px">
         <label>Modèle</label>
         <select id="relanceModele" onchange="appliquerModele()">
           <option value="frais">🔒 Frais de dossier impayés</option>
-          <option value="sms1">SMS — Courtois</option>
-          <option value="sms2">SMS — Urgent</option>
-          <option value="whatsapp">WhatsApp — Cordial</option>
-          <option value="email">Email — Formel</option>
+          <option value="sms1">SMS</option>
+          <option value="whatsapp">WhatsApp</option>
+          <option value="email">E-mail</option>
         </select>
       </div>
       <div class="form-group">
@@ -3291,16 +3300,31 @@ function renderAlertes(){
   </div>`;
 }
 
-function getModeleTexte(k,nom,type,dossier,reste,verse,total){
-  const ech=new Date(Date.now()+15*864e5).toLocaleDateString('fr-FR');
-  const m={
-    frais:`Bonjour ${nom},\nVotre dossier ${dossier} (${type}) à la Cité Sainte-Élisabeth est actuellement RÉSERVÉ : les frais de dossier restent à régler pour confirmer votre attribution.\nMerci de vous rapprocher de notre service recouvrement rapidement.\nBÂTIR S.A.`,
-    sms1:`Bonjour ${nom},\nVotre dossier ${dossier} (${type}) à la Cité Sainte-Élisabeth présente un solde de ${reste}.\nMerci de régulariser avant le ${ech}.\nBÂTIR S.A.`,
-    sms2:`URGENT — BÂTIR S.A.\n${nom}, dossier ${dossier} : retard de paiement. Reste dû : ${reste}.\nContactez-nous immédiatement.`,
-    whatsapp:`Bonjour ${nom} 👋\n\nSuivi de votre souscription *Cité Sainte-Élisabeth* (dossier *${dossier}*) :\n\n💰 Versé : *${verse}*\n📊 Reste : *${reste}*\n\nNous restons disponibles pour tout arrangement.\n\n*BÂTIR S.A.*`,
-    email:`Objet : Rappel paiement — Dossier ${dossier}\n\nMonsieur/Madame ${nom},\n\nNous vous contactons au sujet de votre appartement ${type} (réf. ${dossier}).\n\nSolde restant : ${reste} sur ${total}.\n\nMerci de procéder au règlement avant le ${ech}.\n\nCordialement,\nDirection Commerciale — BÂTIR S.A.`
-  };
-  return m[k]||'';
+// Textes de relance : 3 niveaux (rappel aimable / relance ferme / dernière relance), personnalisés et signés.
+// `ctx` (facultatif) : { niveau, civ, appart, jours, dernier, fraisReste, agent, fonction }
+function getModeleTexte(k,nom,type,dossier,reste,verse,total,ctx){
+  const c = Object.assign({ niveau:1, fraisReste:'[FRAIS RESTANT]' }, ctx||{});
+  const base = { nom, type, dossier, reste, verse, total, civ:c.civ, appart:c.appart, jours:c.jours, dernier:c.dernier, fraisReste:c.fraisReste, agent:c.agent, fonction:c.fonction, niveau:c.niveau };
+  if(k==='frais')    return RELANCE.construire(Object.assign({}, base, { canal:'texte', frais:true })).message;
+  if(k==='sms1')     return RELANCE.construire(Object.assign({}, base, { canal:'sms' })).message;
+  if(k==='sms2')     return RELANCE.construire(Object.assign({}, base, { canal:'sms', niveau:3 })).message;
+  if(k==='whatsapp') return RELANCE.construire(Object.assign({}, base, { canal:'whatsapp' })).message;
+  if(k==='email'){ const r = RELANCE.construire(Object.assign({}, base, { canal:'email' })); return 'Objet : ' + r.sujet + '\n\n' + r.message; }
+  return '';
+}
+
+// Contexte d'un client pour la relance : dernier versement, jours sans versement, ancienneté du dossier
+function relanceContexteClient(c){
+  const vers = D.versements.filter(v=>v.clientId===c.id && !v.annule && v.type!=='Frais de dossier' && v.date);
+  const dernier = vers.length ? vers.map(v=>String(v.date).slice(0,10)).sort().pop() : null;
+  const aj=new Date(); const jours = dernier ? Math.max(0, Math.round((Date.UTC(aj.getFullYear(),aj.getMonth(),aj.getDate())-Date.parse(dernier+'T00:00:00Z'))/864e5)) : null;
+  const joursDossier = c.createdAt ? Math.max(0, Math.floor((Date.now()-new Date(c.createdAt))/864e5)) : null;
+  return { dernier, jours, joursDossier };
+}
+function relanceCtx(c, niveau, x){
+  const sg = RELANCE.signataire(currentUser);
+  const fraisReste = Math.max(0, (Number(c.fraisRequis)||FRAIS_DEF) - (Number(c.fraisVerse)||0));
+  return { niveau, civ:c.civilite||'', appart:c.appt||c.porte||'', jours:x.jours, dernier:x.dernier, fraisReste:fmt(fraisReste), agent:sg.agent, fonction:sg.fonction };
 }
 
 function ouvrirRelance(clientId){
@@ -3308,6 +3332,7 @@ function ouvrirRelance(clientId){
   _relanceClient=c;
   document.getElementById('mRelanceTitle').textContent=`Relance — ${c.nom}`;
   document.getElementById('relanceModele').value = c.statutDossier==='Réservé' ? 'frais' : 'sms1';
+  document.getElementById('relanceNiveau').value = 'auto';
   appliquerModele();
   const tel = normaliserTelephone(c.contact||c.tel);
   const hints=[];
@@ -3357,7 +3382,13 @@ function appliquerModele(){
   const c=_relanceClient;
   const tv=tvClient(c.id),r=resteC(c),ct=coutTotal(c);
   const k=document.getElementById('relanceModele').value;
-  document.getElementById('relanceTexte').value=getModeleTexte(k,c.nom,c.type||'F3',c.dossier||'-',fmt(r),fmt(tv),fmt(ct));
+  const x=relanceContexteClient(c);
+  const choix=document.getElementById('relanceNiveau').value;
+  const auto=RELANCE.niveauAuto(x.jours!=null?x.jours:x.joursDossier);
+  const niveau = choix==='auto' ? auto : parseInt(choix,10);
+  const info=document.getElementById('relanceNiveauInfo');
+  if(info) info.textContent = (x.jours!=null ? x.jours+' jour(s) sans versement' : 'aucun versement enregistré'+(x.joursDossier!=null?' (dossier ouvert il y a '+x.joursDossier+' j)':'')) + ' → niveau ' + niveau + ' : ' + RELANCE.libelleNiveau(niveau) + (choix==='auto'?' (automatique)':'');
+  document.getElementById('relanceTexte').value=getModeleTexte(k,c.nom,c.type||'F3',c.dossier||'-',fmt(r),fmt(tv),fmt(ct),relanceCtx(c,niveau,x));
 }
 
 function copierRelance(){
@@ -3459,16 +3490,16 @@ function emCandidats(){
   return out;
 }
 
-// Message de l'e-mail pour un client : modèle « frais » pour les réservés, modèle « email » sinon
+// Message de l'e-mail pour un client : modèle « frais » pour les réservés, sinon relance au niveau
+// automatique (selon les jours sans versement), signée par la personne connectée.
 function emMessage(x){
   const c = x.c;
   const reste = fmt(resteC(c)), verse = fmt(tvClient(c.id)), total = fmt(coutTotal(c));
-  if(x.cat === 'res'){
-    return { sujet:`Frais de dossier à régler — Dossier ${c.dossier||''}`, message:getModeleTexte('frais', c.nom, c.type||'F3', c.dossier||'-', reste, verse, total) };
-  }
-  const base = decouperEmail(getModeleTexte('email', c.nom, c.type||'F3', c.dossier||'-', reste, verse, total), `Rappel de paiement — Dossier ${c.dossier||''}`);
-  if(x.cat === 'crit') base.sujet = `Retard de paiement — Dossier ${c.dossier||''}`;
-  return base;
+  const ctx0 = relanceContexteClient(c);
+  const niveau = RELANCE.niveauAuto(ctx0.jours!=null ? ctx0.jours : ctx0.joursDossier);
+  const ctx = relanceCtx(c, niveau, ctx0);
+  const r = RELANCE.construire({ canal:'email', nom:c.nom, type:c.type||'F3', dossier:c.dossier||'-', reste, verse, total, civ:ctx.civ, appart:ctx.appart, jours:ctx.jours, dernier:ctx.dernier, fraisReste:ctx.fraisReste, agent:ctx.agent, fonction:ctx.fonction, niveau, frais:(x.cat==='res') });
+  return { sujet:r.sujet, message:r.message };
 }
 
 function renderEmRelances(){
@@ -5235,5 +5266,118 @@ async function toggleUserActive(username, makeActive){
 initApp();
 </script>
 </div><!-- /#appRoot -->
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   RELANCE — messages de relance clients (recouvrement), 3 niveaux,
+   personnalisés (civilité, appartement, versé / reste, dernier versement)
+   et signés par la personne qui relance. Canaux : whatsapp, email, sms, texte.
+   Partagé par le portail de gestion et le portail commercial.
+   ═══════════════════════════════════════════════════════════════ */
+window.RELANCE = (function(){
+  'use strict';
+  var MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  // Seuils (jours sans versement) : < SEUIL_FERME → rappel aimable ; ≥ SEUIL_FERME → relance ferme ; ≥ SEUIL_DERNIERE → dernière relance
+  var SEUIL_FERME = 45, SEUIL_DERNIERE = 60;
+  var TEL_AGENCE = '27 22 43 67 24';
+
+  function dateFr(d){
+    var x = (d instanceof Date) ? d : new Date(String(d).slice(0,10) + 'T12:00:00');
+    if(isNaN(x)) return '';
+    return (x.getDate() === 1 ? '1er' : x.getDate()) + ' ' + MOIS[x.getMonth()] + ' ' + x.getFullYear();
+  }
+  function plusJours(n){ var d = new Date(); d.setDate(d.getDate() + n); return d; }
+  function niveauAuto(jours){
+    if(jours == null) return 1;
+    return jours >= SEUIL_DERNIERE ? 3 : (jours >= SEUIL_FERME ? 2 : 1);
+  }
+  function libelleNiveau(n){ return n === 3 ? 'Dernière relance' : (n === 2 ? 'Relance ferme' : 'Rappel aimable'); }
+  function nomPropre(s){
+    s = String(s || '').trim();
+    if(s && s === s.toLowerCase()) return s.replace(/(^|[\s'’-])(\p{L})/gu, function(m, a, b){ return a + b.toUpperCase(); });
+    return s;
+  }
+  function signataire(u){
+    u = u || {};
+    var agent = nomPropre(u.agentName || u.fullName || u.username || '');
+    var roles = { commercial:'Conseiller commercial', agent_recouvrement:'Agent de recouvrement', recouv:'Service Recouvrement', dir_commercial:'Directeur Commercial', chef_agence:"Chef d'agence", admin:"Chef d'agence" };
+    var f = u.titre || roles[u.role] || '';
+    if(!/B[ÂA]TIR/i.test(f)) f = (f ? f + ' – ' : '') + 'BÂTIR S.A. San-Pédro';
+    return { agent: agent, fonction: f };
+  }
+
+  function construire(p){
+    p = p || {};
+    var n = (p.niveau === 2 || p.niveau === 3) ? p.niveau : 1;
+    var nom = String(p.nom || '').replace(/\s+/g, ' ').trim();
+    var civ = p.civ ? String(p.civ).trim() + ' ' : '';
+    var dossier = p.dossier || '';
+    var lot = 'appartement ' + (p.type || '') + (p.appart ? ' n° ' + p.appart : '');
+    var jours = (p.jours != null) ? p.jours : null;
+    var dernier = p.dernier ? dateFr(p.dernier) : '';
+    var delai = n === 1 ? 'avant le ' + dateFr(plusJours(15)) : (n === 2 ? 'avant le ' + dateFr(plusJours(7)) : 'sous 48 heures');
+    var wa = p.canal === 'whatsapp', mail = p.canal === 'email', sms = p.canal === 'sms';
+    var B = function(t){ return wa ? '*' + t + '*' : t; };
+    var sujets = {
+      1: 'Rappel de paiement — Dossier ' + dossier,
+      2: 'Relance — Dossier ' + dossier + ' : règlement attendu',
+      3: 'Dernière relance — Dossier ' + dossier
+    };
+    var sujet = p.frais ? 'Frais de dossier à régler — Dossier ' + dossier : sujets[n];
+    var signature = [];
+    if(p.agent) signature.push(p.agent, p.fonction || 'BÂTIR S.A. San-Pédro');
+    else signature.push('BÂTIR S.A. San-Pédro');
+
+    /* ── SMS : court ── */
+    if(sms){
+      var t = 'BÂTIR S.A. : ' + civ + nom + ', dossier ' + dossier + (p.type ? ' (' + p.type + ')' : '') + '. ';
+      if(p.frais) t += 'Frais de dossier à régler : ' + p.fraisReste + '. Dossier réservé, non confirmé. ';
+      else t += 'Reste à payer : ' + p.reste + '. ';
+      if(!p.frais){
+        if(n === 1) t += 'Merci de régulariser ' + delai + '. ';
+        else if(n === 2) t += (jours != null ? 'Aucun versement depuis ' + jours + ' jours. ' : '') + 'Merci de régulariser ' + delai + '. ';
+        else t += 'DERNIER RAPPEL : régularisez ' + delai + ' ou contactez-nous. ';
+      } else t += 'Merci de régulariser ' + delai + '. ';
+      t += (p.agent ? p.agent + ' · ' : '') + 'Info ' + TEL_AGENCE;
+      return { sujet: sujet, message: t };
+    }
+
+    /* ── Corps (WhatsApp / e-mail / texte) ── */
+    var salut = mail ? 'Bonjour ' + civ + nom + ',' : 'Bonjour ' + civ + nom + (wa ? ' 👋' : ',');
+    var p1 = (mail ? 'Nous vous contactons' : 'Je vous contacte') + ' au sujet de votre souscription à la Cité Sainte-Élisabeth : ' + lot + ' (dossier ' + dossier + ').';
+    var situation;
+    if(p.frais){
+      situation = wa
+        ? ['🔒 Frais de dossier restant à régler : ' + B(p.fraisReste), 'Tant que ces frais ne sont pas réglés, votre dossier reste ' + B('réservé') + ' et ne peut pas être confirmé.']
+        : ['Les frais de dossier restent à régler : ' + p.fraisReste + '. Tant qu\'ils ne sont pas réglés, votre dossier reste réservé et ne peut pas être confirmé.'];
+    } else if(wa){
+      situation = ['💰 Versé à ce jour : ' + B(p.verse), '📊 Reste à payer : ' + B(p.reste)];
+      if(dernier) situation.push('📅 Dernier versement enregistré : ' + dernier);
+    } else {
+      situation = ['À ce jour, vos versements s\'élèvent à ' + p.verse + ' sur un prix de ' + p.total + ', soit un solde de ' + p.reste + '.' + (dernier ? ' Votre dernier versement enregistré date du ' + dernier + '.' : '')];
+    }
+    var action;
+    if(p.frais){
+      action = n === 1
+        ? 'Merci de les régler ' + delai + ' pour confirmer votre attribution. Si c\'est déjà fait, merci de m\'envoyer votre reçu.'
+        : (n === 2 ? 'Merci de les régler ' + delai + ' pour ne pas retarder la confirmation de votre attribution.'
+                   : 'Il s\'agit de notre dernière relance : sans règlement ' + delai + ', votre réservation pourra être réexaminée.');
+    } else if(n === 1){
+      action = 'Pourriez-vous procéder à votre prochain versement ' + delai + ' ? Si vous l\'avez déjà effectué, merci de nous envoyer le reçu afin que nous mettions votre dossier à jour. Nous restons disponibles pour convenir d\'un arrangement si nécessaire.';
+    } else if(n === 2){
+      action = (jours != null ? 'Sauf erreur de notre part, aucun versement n\'a été enregistré depuis ' + jours + ' jours. ' : 'Sauf erreur de notre part, aucun versement n\'a encore été enregistré. ')
+        + 'Nous vous demandons de régulariser votre situation ' + delai + ', afin que votre dossier reste à jour. Si vous rencontrez une difficulté, contactez-nous sans attendre pour convenir ensemble d\'un calendrier de paiement.';
+    } else {
+      action = 'Malgré nos précédents rappels, ' + (jours != null ? 'aucun versement n\'a été enregistré depuis ' + jours + ' jours. ' : 'aucun versement n\'a été enregistré. ')
+        + 'Il s\'agit de notre ' + B('dernière relance') + ' : sans règlement ni prise de contact de votre part ' + delai + ', votre dossier sera transmis à la Direction pour examen de sa situation. Nous préférons trouver une solution avec vous : appelez-nous ou répondez à ce message pour convenir d\'un calendrier.';
+    }
+    var parts = [salut, p1].concat(situation.length > 1 ? [situation.join('\n')] : situation, [action, 'Cordialement,\n' + signature.join('\n')]);
+    var message = parts.join('\n\n');
+    return { sujet: sujet, message: message };
+  }
+
+  return { construire: construire, niveauAuto: niveauAuto, libelleNiveau: libelleNiveau, signataire: signataire, nomPropre: nomPropre, dateFr: dateFr, SEUIL_FERME: SEUIL_FERME, SEUIL_DERNIERE: SEUIL_DERNIERE };
+})();
+
+</script>
 </body>
 </html>
